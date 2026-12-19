@@ -1,6 +1,6 @@
 # Build an HTTP server from scratch in Rust
 
-[All exercises](../README.md) · [Start stage 1](stages/01.md) · [Server contract](contract.md) · [Tests](tests/course/)
+[All exercises](../README.md) · [Start stage 1](stages/01.md) · [Server contract](contract.md) · [Testing guide](testing.md) · [Course checks](tests/course/)
 
 What happens between typing an address in a browser and seeing a page? In this course you'll write the program on the other end of that connection. By the end you'll be able to explain why one read can contain half a request or two whole requests, whose memory a parsed path points into, and what happens when every worker is busy.
 
@@ -24,47 +24,35 @@ cargo course test
 The first command checks your version. The practice test in [tests/practice.rs](tests/practice.rs) demonstrates a partial read. The course runner should then report a missing readiness line. That's your starting point. An error about a missing tool or inability to bind a socket means your environment needs attention.
 
 1. Open [Stage 1](stages/01.md). Read the explanation and predict what a client will observe.
-2. Edit [src/main.rs](src/main.rs). Run `cargo check` often. Read the compiler's first diagnostic before chasing later ones.
+2. Edit [src/main.rs](src/main.rs). Run `cargo check` often. Read the compiler's first diagnostic before chasing later ones. In Stage 1, [write your first unit test](stages/01.md#test-it-your-first-unit-test) as soon as the parser is ready.
 3. Try `cargo run -- --port 4221` in one terminal and the guide's client commands in another. Stop the manual server with Ctrl+C when you're done.
-4. Add your own small tests. Run `cargo test`, then `cargo course test`. If a check fails, compare the escaped request and response with your prediction.
+4. Finish the tests from the stage's **Test it** section. Run `cargo test`, then `cargo course test`. If a check fails, compare the escaped request and response with your prediction.
 5. Answer the checkpoint questions before opening the discussion. Try an optional experiment. Keep a working copy before starting the next stage.
 
-### Try a Rust example
-
-Use a scratch file named `tests/experiments.rs`. Examples with a `#[test]` function can go straight into that file. For fragments beginning with `let` or containing assertions, put the statements inside a little test like this one.
-
-```rust
-#[test]
-fn experiment() {
-    let word = "café";
-    assert_eq!(word.len(), 5);
-}
-```
-
-Run `cargo test --test experiments -- --nocapture` to see printed observations. For a fragment using `?` on I/O, give the test the return type `-> std::io::Result<()>` and end with `Ok(())`. If you deliberately provoke a compiler error, undo the change once you've explained it.
+[Reading Rust documentation](rustdoc.md) walks you through a method signature. The [testing guide](testing.md) explains where tests go, how to run some of them instead of all, and how to try out a guide's Rust examples in a scratch file.
 
 ## Course map
 
-| Stage | Feature | Rust practice | Beyond the exercise |
-| --- | --- | --- | --- |
-| [01](stages/01.md) | Listen on localhost | Ownership, errors, `?` | Load balancers and network namespaces |
-| [02](stages/02.md) | Reply with 200 OK | Byte slices, `Read`, `Write`, cleanup | TLS and protocol negotiation |
-| [03](stages/03.md) | Read a complete head | Mutable borrows, bounded buffers | Memory limits per connection |
-| [04](stages/04.md) | Parse the request line | Borrowed structs and lifetimes | Allocation costs and parser libraries |
-| [05](stages/05.md) | Read header fields | Iterators, collections, `Option` | Proxies and trust boundaries |
-| [06](stages/06.md) | Route decoded paths | Enums, pattern matching, `Cow` | Routers and middleware |
-| [07](stages/07.md) | Write responses and support HEAD | Traits, generics, custom errors | Negotiation and compression |
-| [08](stages/08.md) | Read binary bodies | Checked arithmetic, precise reads | Streaming and backpressure |
-| [09](stages/09.md) | Stream static files | Paths, files, copying bytes | CDNs, caching and kernel I/O |
-| [10](stages/10.md) | Accept uploads | Cleanup and failure recovery | Object storage and durability |
-| [11](stages/11.md) | Keep connections open | Borrow scopes and buffer reuse | Connection pools, HTTP/2 and HTTP/3 |
-| [12](stages/12.md) | Decode chunked bodies | State machines | Intermediaries and framing |
-| [13](stages/13.md) | Serve byte ranges | Seeking and reader adapters | Media delivery and resumable downloads |
-| [14](stages/14.md) | Handle idle clients | Durations and error classification | Deadlines and retries |
-| [15](stages/15.md) | Serve concurrent clients | Threads, `move`, `Send`, `Sync`, `Arc` | Event loops and asynchronous I/O |
-| [16](stages/16.md) | Bound the worker pool | Channels, locks, closures, trait objects | Queues and overload |
-| [17](stages/17.md) | Drain and shut down | `Drop`, joins, RAII | Health checks and deployments |
-| [Afterward](stages/18.md) | Trace one deployed request | Map your code to the Rust ecosystem | Caching, scaling and observability |
+| Stage | Feature | Rust practice | Testing | Beyond the exercise |
+| --- | --- | --- | --- | --- |
+| [01](stages/01.md) | Listen on localhost | Ownership, errors, `?` | Your first unit test | Load balancers and network namespaces |
+| [02](stages/02.md) | Reply with 200 OK | Byte slices, `Read`, `Write`, cleanup | I/O without a network | TLS and protocol negotiation |
+| [03](stages/03.md) | Read a complete head | Mutable borrows, bounded buffers | Boundaries and every split | Memory limits per connection |
+| [04](stages/04.md) | Parse the request line | Borrowed structs and lifetimes | Integration tests and error variants | Allocation costs and parser libraries |
+| [05](stages/05.md) | Read header fields | Iterators, collections, `Option` | Test helpers and readable bytes | Proxies and trust boundaries |
+| [06](stages/06.md) | Route decoded paths | Enums, pattern matching, `Cow` | Table-driven tests | Routers and middleware |
+| [07](stages/07.md) | Write responses and support HEAD | Traits, generics, custom errors | Fake writers | Negotiation and compression |
+| [08](stages/08.md) | Read binary bodies | Checked arithmetic, precise reads | Checking what's left over | Streaming and backpressure |
+| [09](stages/09.md) | Stream static files | Paths, files, copying bytes | Temporary directories | CDNs, caching and kernel I/O |
+| [10](stages/10.md) | Accept uploads | Cleanup and failure recovery | Failure paths and regression tests | Object storage and durability |
+| [11](stages/11.md) | Keep connections open | Borrow scopes and buffer reuse | A handler without sockets | Connection pools, HTTP/2 and HTTP/3 |
+| [12](stages/12.md) | Decode chunked bodies | State machines | A one-byte-at-a-time reader | Intermediaries and framing |
+| [13](stages/13.md) | Serve byte ranges | Seeking and reader adapters | Choosing cases | Media delivery and resumable downloads |
+| [14](stages/14.md) | Handle idle clients | Durations and error classification | Constructed errors and port 0 | Deadlines and retries |
+| [15](stages/15.md) | Serve concurrent clients | Threads, `move`, `Send`, `Sync`, `Arc` | Threads in tests | Event loops and asynchronous I/O |
+| [16](stages/16.md) | Bound the worker pool | Channels, locks, closures, trait objects | Channels instead of sleeps | Queues and overload |
+| [17](stages/17.md) | Drain and shut down | `Drop`, joins, RAII | Testing shutdown | Health checks and deployments |
+| [Afterward](stages/18.md) | Trace one deployed request | Map your code to the Rust ecosystem | Property tests and fuzzing | Caching, scaling and observability |
 
 ## How feedback works
 
@@ -73,7 +61,7 @@ Run `cargo test --test experiments -- --nocapture` to see printed observations. 
 | `cargo course status` | Mark passed stages and show the next guide. |
 | `cargo course test` | Recheck saved stages plus the next one. After completion, repeat all 17. |
 | `cargo course test 5` | Check stages 1 through 5, saving each consecutive success. |
-| `cargo course test 5 --only` | Check just stage 5 without changing progress. |
+| `cargo course test 5 --only` | Check only stage 5 without changing progress. |
 | `cargo course test -v` | Include bounded, escaped wire traces and server diagnostics on successful checks too. |
 | `cargo course reset` | Forget local progress. Your source and tests stay intact. |
 | `cargo test` | Run your ordinary Rust tests independently of the graded checks. |
