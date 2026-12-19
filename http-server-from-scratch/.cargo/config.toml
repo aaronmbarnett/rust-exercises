@@ -1,0 +1,2 @@
+[alias]
+course = "run --offline --quiet --manifest-path runner/Cargo.toml --"

@@ -1,0 +1,19 @@
+[package]
+name = "http-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[[bin]]
+name = "server"
+path = "src/main.rs"
+
+[features]
+course = []
+
+[[test]]
+name = "course"
+path = "tests/course/main.rs"
+harness = false
+required-features = ["course"]
