@@ -1,0 +1,14 @@
+{
+  "title": "Build a SQLite-style database in Rust",
+  "build": ["cargo", "build", "--quiet", "--locked", "--offline", "--target-dir", "target"],
+  "run": ["target/debug/db"],
+  "variants": {
+    "release": {
+      "help": "use Cargo's optimized release build",
+      "build": ["cargo", "build", "--quiet", "--locked", "--offline", "--target-dir", "target", "--release"],
+      "run": ["target/release/db"]
+    }
+  },
+  "report_markers": ["^thread '[^']*'(?: \\([0-9]+\\))? panicked at"],
+  "final_page": "stages/review.md"
+}

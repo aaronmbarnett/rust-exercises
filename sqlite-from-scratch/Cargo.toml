@@ -1,0 +1,11 @@
+[package]
+name = "db"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[lints.rust]
+# Keep the engine in safe Rust. Resolve warnings before grading a build.
+unsafe_code = "forbid"
+warnings = "deny"

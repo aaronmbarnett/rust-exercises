@@ -1,0 +1,8 @@
+select
+insert 10 Mina
+insert 2 Zoë
+explain insert 02 Sol
+insert 02 bad!
+insert 02 Sol
+select
+.exit

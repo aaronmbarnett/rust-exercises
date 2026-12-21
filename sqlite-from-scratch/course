@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Local test runner for a SQLite-style database course.
+
+  ./course status              show your progress
+  ./course test                test every stage up to your current one
+  ./course test 3              test stages 1 through 3, whatever your progress
+  ./course test 3 --only       test only stage 3 (doesn't record progress)
+  ./course test -v             show the exchange log, even on success
+  ./course test --seed N       replay the random inputs of an earlier run
+  ./course reset               forget progress (never touches your code)
+
+  ./course test --release      test the optimized build
+"""
+
+import argparse
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+from unittest import SkipTest
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+sys.dont_write_bytecode = True
+
+from tester.harness import Context, Fail  # noqa: E402
+from tester.stages import STAGES  # noqa: E402
+
+with open(os.path.join(ROOT, "course.json")) as _f:
+    CONFIG = json.load(_f)
+
+VARIANTS = CONFIG.get("variants", {})
+PROGRESS = os.path.join(ROOT, ".course-progress.json")
+TTY = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+GREEN, RED, DIM, BOLD, YELLOW = "32", "31", "2", "1", "33"
+
+
+def color(code, text):
+    return "\033[%sm%s\033[0m" % (code, text) if TTY else text
+
+
+def load_progress():
+    try:
+        with open(PROGRESS) as f:
+            return int(json.load(f).get("passed", 0))
+    except (OSError, ValueError):
+        return 0
+
+
+def save_progress(n):
+    if n > load_progress():
+        with open(PROGRESS, "w") as f:
+            json.dump({"passed": n}, f)
+            f.write("\n")
+
+
+def expand(value):
+    return value.replace("{root}", ROOT)
+
+
+def resolve_command(argv):
+    """Make relative paths in the run command absolute: tests run in a temp directory."""
+    out = []
+    for arg in argv:
+        arg = expand(arg)
+        if "/" in arg and not os.path.isabs(arg) and not arg.startswith("-"):
+            arg = os.path.join(ROOT, arg)
+        out.append(arg)
+    return out
+
+
+def settings(variant):
+    """Build command, run command, and extra environment for the chosen variant."""
+    base = {"build": CONFIG.get("build") or [], "run": CONFIG["run"], "env": CONFIG.get("env", {})}
+    if variant is None:
+        return base
+    v = VARIANTS[variant]
+    platforms = v.get("platforms")
+    if platforms and not any(sys.platform.startswith(p) for p in platforms):
+        print(color(YELLOW, v.get("unsupported", "The %s build isn't available on this platform." % variant)))
+        sys.exit(2)
+    env = dict(base["env"])
+    env.update(v.get("env", {}))
+    return {"build": v.get("build", base["build"]), "run": v.get("run", base["run"]), "env": env}
+
+
+def build(cfg):
+    cmd = [expand(a) for a in cfg["build"]]
+    if cmd:
+        print(color(DIM, "$ " + " ".join(cmd)))
+        try:
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        except FileNotFoundError:
+            print(color(RED, "Build tool not found: %s. See the prerequisites in README.md." % cmd[0]))
+            sys.exit(1)
+        out = (proc.stdout + proc.stderr).strip()
+        if out:
+            print(out)
+        if proc.returncode != 0:
+            print(color(RED, "\nBuild failed. Fix the errors above and try again."))
+            sys.exit(1)
+    command = resolve_command(cfg["run"])
+    program = command[0]
+    if os.path.isabs(program) and not os.path.exists(program):
+        print(color(RED, "The build succeeded, but %s doesn't exist." % os.path.relpath(program, ROOT)))
+        sys.exit(1)
+    if not os.path.isabs(program) and shutil.which(program) is None:
+        print(color(RED, "%s isn't installed. See the prerequisites in README.md." % program))
+        sys.exit(1)
+    return command
+
+
+def indent_error(error):
+    lines = error.split("\n")
+    return "\n".join(["      " + lines[0]] + [ln if ln.startswith("      ") else "      " + ln for ln in lines[1:]])
+
+
+def print_log(ctx, limit=12):
+    if not ctx.messages:
+        return
+    msgs = ctx.messages[-limit:]
+    more = " (last %d steps)" % limit if len(ctx.messages) > limit else ""
+    print(color(DIM, "      what happened%s:" % more))
+    for m in msgs:
+        print(color(DIM, "      " + m.replace("\n", "\n      ")))
+
+
+def run_stage(stage, command, env, verbose, seed, skips, variant):
+    print(color(BOLD, "\nStage %d: %s" % (stage.number, stage.title)) + color(DIM, "  (%s)" % stage.doc))
+    for index, (description, fn) in enumerate(stage.tests):
+        # Every test gets its own seed derived from the run's seed, so a failure
+        # can be replayed with --seed even when only one stage is rerun.
+        test_seed = "%d:%d:%d" % (seed, stage.number, index)
+        random.seed(test_seed)
+        ctx = Context(command, verbose=verbose, env=env, seed=test_seed)
+        start = time.monotonic()
+        error = None
+        skipped = None
+        try:
+            fn(ctx)
+        except SkipTest as e:
+            skipped = str(e)
+        except Fail as e:
+            error = str(e)
+        except AssertionError:
+            error = "internal tester error (please report it):\n" + traceback.format_exc()
+        except Exception as e:  # noqa: BLE001
+            error = "%s: %s" % (type(e).__name__, e)
+        try:
+            ctx.finish()
+        except Fail as e:
+            # A crash or sanitizer report is usually the root cause, so it goes
+            # first, unless the program never started (that message is clearer).
+            if error is None:
+                error = str(e)
+            elif "during startup" not in error or "reported a bug" in str(e):
+                error = str(e) + "\n\n      the test itself reported: " + error
+        took = time.monotonic() - start
+        if error is None:
+            if skipped is not None:
+                skips.append(description)
+                print(color(YELLOW, "  - %s (skipped: %s)" % (description, skipped)))
+            else:
+                print("  %s %s %s" % (color(GREEN, "✓"), description, color(DIM, "(%.2fs)" % took)))
+            if verbose:
+                print_log(ctx)
+            continue
+        print("  %s %s" % (color(RED, "✗"), description))
+        print(color(RED, indent_error(error)))
+        print_log(ctx)
+        if ctx.used_random:
+            print(color(DIM, "      this test used random inputs; replay them with "
+                             "./course test %d --only --seed %d%s" % (stage.number, seed, " --" + variant if variant else "")))
+        return False
+    return True
+
+
+def cmd_test(args):
+    passed = load_progress()
+    last = args.stage if args.stage is not None else min(passed + 1, len(STAGES))
+    if not 1 <= last <= len(STAGES):
+        print("There are stages 1 to %d." % len(STAGES))
+        return 2
+    if args.stage is not None and args.stage > passed + 1 and not args.only:
+        print(color(YELLOW, "Note: you haven't passed stage %d yet; testing anyway." % (passed + 1)))
+    cfg = settings(args.variant)
+    command = build(cfg)
+    seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 10 ** 6)
+    os.environ["COURSE_SEED"] = str(seed)
+    skips = []
+    first = last if args.only else 1
+    for stage in STAGES[first - 1:last]:
+        if not run_stage(stage, command, cfg["env"], args.verbose, seed, skips, args.variant):
+            if stage.number <= passed:
+                print(color(YELLOW, "\n  Stage %d passed before, so a recent change broke it (a regression)."
+                            % stage.number))
+            print("\n  Read %s, fix the problem, then run ./course test again." % stage.doc)
+            return 1
+        if not args.only:
+            save_progress(stage.number)
+    if skips:
+        print(color(YELLOW, "\n%d check(s) skipped; the reasons are shown above." % len(skips)))
+    if args.only:
+        print(color(GREEN, "\nStage %d passes." % last))
+    elif last == len(STAGES):
+        print(color(GREEN, "\nAll %d stages pass. %s: done." % (len(STAGES), CONFIG.get("title", "Course"))))
+        if CONFIG.get("final_page"):
+            print("Read %s for what to try next." % CONFIG["final_page"])
+    else:
+        nxt = STAGES[last]
+        print(color(GREEN, "\nStages 1-%d pass." % last) + " Next: stage %d, %s. Read %s." % (
+            nxt.number, nxt.title, nxt.doc))
+    return 0
+
+
+def cmd_status(_args):
+    passed = load_progress()
+    for s in STAGES:
+        mark = color(GREEN, "✓") if s.number <= passed else color(YELLOW, "→") if s.number == passed + 1 else " "
+        print("  %s %2d. %-30s %s" % (mark, s.number, s.title, color(DIM, s.doc)))
+    return 0
+
+
+def cmd_reset(_args):
+    if os.path.exists(PROGRESS):
+        os.remove(PROGRESS)
+    print("Progress reset. Your code is untouched.")
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd")
+    t = sub.add_parser("test", help="build your program and run the tests")
+    t.add_argument("stage", nargs="?", type=int, help="test up to this stage (default: your next stage)")
+    t.add_argument("--only", action="store_true", help="run only the given stage; progress isn't recorded")
+    t.add_argument("-v", "--verbose", action="store_true", help="show the exchange log for every test")
+    t.add_argument("--seed", type=int, help="replay the random inputs of an earlier run")
+    group = t.add_mutually_exclusive_group()
+    for name, v in VARIANTS.items():
+        flags = ["--" + name] + ["--" + a for a in v.get("aliases", [])]
+        group.add_argument(*flags, dest="variant", action="store_const", const=name,
+                           help=v.get("help", "use the %s build" % name))
+    t.set_defaults(variant=None)
+    sub.add_parser("status", help="show which stages you have passed")
+    sub.add_parser("reset", help="forget your progress (doesn't touch your code)")
+    args = p.parse_args()
+    if args.cmd == "test":
+        if args.only and args.stage is None:
+            p.error("--only needs a stage number")
+        return cmd_test(args)
+    if args.cmd == "status":
+        return cmd_status(args)
+    if args.cmd == "reset":
+        return cmd_reset(args)
+    p.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
