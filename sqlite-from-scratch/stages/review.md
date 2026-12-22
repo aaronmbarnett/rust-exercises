@@ -1,13 +1,13 @@
-# Pause for review
+# Review
 
 [Course](../README.md) · [Stage 3](03-table.md) · [Contract](contract.md)
 
-Read [the guest list](../examples/guest-list.txt) one last time. Hide your code and explain which lines can change the table. Can you predict both the reply and the remaining rows when a name is invalid and its ID is already taken?
+You've built a working in-memory database with a shell, a parser and a table. This is the end of the available stages.
 
-Before moving on, jot down a few observations.
+Before you move on, close your code and explain these points from memory:
 
-- Which step took the longest? What was the first thing you needed that the guide didn't explain?
-- Did a failing check make sense from the guide alone? Save the input, your prediction and the actual response for one surprise.
-- Where does the last copy of a user's name live when the next command arrives? What disappears when the process exits?
+1. Which lines in [the guest list](../examples/guest-list.txt) change the table, and why the others don't.
+2. What the program prints when a name is invalid and its ID is already taken.
+3. Where a user's name is stored between commands, and what happens to it when the program ends.
 
-This is the review point for the first three stages. Keep your working program and tests here.
+Then write down which step took you the longest and one result that surprised you. Keep your program and tests.

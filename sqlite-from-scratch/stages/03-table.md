@@ -2,7 +2,7 @@
 
 [Stage 2](02-explain.md) · [Course](../README.md) · [Contract](contract.md) · [Checks](../tester/stages/s03.py)
 
-Make the shell remember a guest list for one session. Your program should be able to refuse a change and show you exactly what it kept. Run commands from `sqlite-from-scratch/`.
+In this stage your shell runs statements and remembers the rows until the program ends:
 
 ```text
 db> insert 10 Mina
@@ -18,27 +18,48 @@ rows 2
 db> .exit
 ```
 
-**What changes.** Stage 2 rejected bare statements. Now `insert ID NAME` and `select` execute, using exactly the same statement validation as their previews. Keep `explain` working. A preview stops before looking at the table, even if executing the statement would fail.
+## What to build
 
-## One number identifies one row
+Run `insert` and `select` when they appear without `explain`:
 
-A **primary key** identifies a row uniquely. Here the ID is the key. `2` and `02` identify the same user. Two people can share a name.
+| Line | Reply |
+| --- | --- |
+| `insert ID NAME`, if the ID is new | `ok` |
+| `insert ID NAME`, if the ID already exists | `error: duplicate` |
+| `select` | Each row as `ID NAME`, in numeric ID order, and then `rows N`. |
 
-A valid instruction can still fail. To find out whether `insert 2 Sol` is well formed, you only need the words on that line. To find out whether you can add the row, you also need the current table. This is why **when** you check matters.
+The following rules also apply:
 
-A failed change can be easy to miss. Suppose the program prints `error: duplicate` but the next scan says `2 Sol`. The message looks right. The guest list is wrong. The requirement that the original row survive is a rule about **state**, the information that carries over to the next command.
+- **IDs are unique.** The ID is the table's **primary key**, the value that identifies a row. `2` and `02` are the same ID. Two rows can have the same name.
+- **Validation comes first.** Use the rules and the order from stage 2, and check for a duplicate last.
+- **Previews don't look at the table.** `explain insert 2 Sol` succeeds even if ID 2 exists.
+- **Only a successful insert changes the table.** After any error, every row is still there with its original name.
+- **Each run starts with an empty table.** Nothing is saved when the program ends.
 
-## Step by step
+For the exact rules, see [the contract](contract.md#execution-and-state-stage-3).
 
-### 1. Keep rows alive between commands
+## Steps
 
-Draw two boxes. Put the input text and the statement in a box labeled “one command.” Put everything needed by the next `select` in a box labeled “one session.” Which box should survive when the input string is cleared?
+Run every command from `sqlite-from-scratch/`.
 
-Start with a [`Vec`](https://doc.rust-lang.org/std/vec/struct.Vec.html) if you're unsure which collection to use. A vector can grow as you add rows. Its `push` method takes ownership of the value you give it.
+### 1. Accept statements without the prefix
 
-#### Rust practice · Move a title into a playlist
+Parse `insert ID NAME` and `select` with the parser from stage 2, whether or not the line starts with `explain`. For now, reply `ok` to every valid insert and `rows 0` to every select.
 
-Run this [scratch program](../README.md#rust-experiments). Then add `println!("{title}");` after the call to `push`. Predict which line the compiler will flag before you compile again.
+**Check:** `select` prints `rows 0` and `insert 7 Ada` prints `ok`. `insert +7 Ada` prints `error: id`. `explain select` still prints `scan users`.
+
+### 2. Store the rows
+
+Create a collection for the rows and add each valid insert to it. Then make `select` print every row and the count, in any order for now.
+
+The collection must last for the whole session, so create it before the loop starts. A [`Vec`](https://doc.rust-lang.org/std/vec/struct.Vec.html) is a good first choice. Each row needs its own copy of the name, because the input line is cleared before the next command. If your statement already owns a `String`, you can move it into the row.
+
+**Check:** `insert 0007 Ada` prints `ok`. `select` then prints `7 Ada` and `rows 1`. If you restart the program, `select` prints `rows 0`.
+
+<details>
+<summary>Optional practice: Move a value into a vector</summary>
+
+[Run this program](../rust-notes.md#run-a-scratch-program), then add `println!("{title}");` after the call to `push` and compile it again:
 
 ```rust
 fn main() {
@@ -49,41 +70,22 @@ fn main() {
 }
 ```
 
-<details>
-<summary>Find the move and the later use</summary>
-
-The first run prints `["Blue"]`. In the second, Rust reports a borrow of a moved value. Find the line marked as the move. The vector now owns the string. The new line tries to read it through the old variable. Printing the vector still works because the vector owns its contents.
+The first version prints `["Blue"]`. The second doesn't compile, because `push` moved the string into the vector and `title` can't be used anymore.
 
 </details>
 
-Back in the database, an insert might already own a `String` from stage 2. Could you [move it](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html#variables-and-data-interacting-with-move) into a row? If the statement borrows the name, [`str::to_owned`](https://doc.rust-lang.org/std/primitive.str.html#method.to_owned) can make an independent copy. Where will those bytes live when the next command replaces the line?
+### 3. Print the rows in order
 
-**Check.** Start with `select` on an empty table. Expect `rows 0`. Then try `insert 0007 Ada` and check for `ok`. Use a debugger or a temporary print to stderr to inspect the collection when the next command arrives. Can you still find Ada? Remove the diagnostic before grading.
+Print the rows in ascending ID order. Compare the IDs as numbers: as text, `10` comes before `2`. You can keep the rows sorted when you add them, or sort a list of references before you print. For the second option, see [`sort_by_key`](https://doc.rust-lang.org/std/primitive.slice.html#method.sort_by_key).
 
-### 2. Check the key without losing the old value
+A scan must not use up the table. Loop over a reference to the collection, so that the rows are still there for the next `select`.
 
-Reuse [stage 2's field checks](02-explain.md#requirements). A preview can return its description as soon as it has a valid statement. An actual insert must also ask whether its numeric key is free.
-
-For a vector, picture looking through the rows one by one. When can you stop early? When do you have to reach the end?
-
-[`Iterator::any`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.any) stops at the first match. It takes a **predicate**, a function that answers yes or no for one item. You can write one as a closure like `|item| condition`. Compare this with the closure in [the dial example](02-explain.md#rust-practice--give-a-conversion-error-meaning). Which field of a row determines the answer here?
+**Check:** Run `insert 10 Mina`, `insert 2 Zoë` and then `select` twice. Both scans print `2 Zoë`, `10 Mina` and `rows 2`.
 
 <details>
-<summary>Optional design · Use an ordered map</summary>
+<summary>Optional practice: Loop over a list twice</summary>
 
-A [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html) associates keys with values and visits keys in order. An ordered map can spare you a separate sort. Read the return value of [`insert`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html#method.insert) carefully. By the time it tells you about an old value, which name is stored? Compare the [entry API](https://doc.rust-lang.org/std/collections/btree_map/enum.Entry.html), which distinguishes an occupied key from a vacant one before a write.
-
-</details>
-
-**Check.** In a fresh session, run `insert 7 Ada`, `explain insert 007 Lin` and `insert 007 Lin`. You should see `ok`, `insert users 7 Lin` and `error: duplicate`. Keep this sequence. You'll need one more observation to know whether Ada survived.
-
-### 3. Scan without consuming the table
-
-A reader might run `select` twice. Can the second scan still reach every row?
-
-#### Rust practice · Play the same list twice
-
-**Predict.** In this [scratch program](../README.md#rust-experiments), which line still needs the playlist after the loop? Run it, then remove the `&` from `&playlist` and compile again. Look for the operation that takes ownership this time.
+[Run this program](../rust-notes.md#run-a-scratch-program), then remove the `&` before `playlist` and compile it again:
 
 ```rust
 fn main() {
@@ -95,94 +97,56 @@ fn main() {
 }
 ```
 
-<details>
-<summary>Explain the compiler diagnostic</summary>
-
-The first run prints both titles and `Tracks remaining: 2`. [Iterating over a shared reference](https://doc.rust-lang.org/book/ch08-01-vectors.html#iterating-over-the-values-in-a-vector) lets the loop borrow each item. Without `&` the loop takes the vector by value. Rust flags the later call to `len`. Restore the borrow and try a second loop over the same playlist.
+The first version prints both titles and `Tracks remaining: 2`. Without the `&`, the loop takes ownership of the vector, so the call to `len` doesn't compile.
 
 </details>
 
-Now consider order. Compare `2` and `10` as text and then as numbers. Which comes first each way? For a vector, you can keep the rows ordered as you add them or sort a temporary list of references for display. Read [`sort_by_key`](https://doc.rust-lang.org/std/primitive.slice.html#method.sort_by_key) and decide what type of key will produce numeric order.
+### 4. Reject duplicate IDs
 
-**Check.** Start a fresh session, repeat the three commands from step 2, then run `select`. Expect `7 Ada` followed by `rows 1`. Exit.
+Before you add a row, check whether its ID is already in the table. If it is, print `error: duplicate` and leave the table alone.
 
-In another fresh session, repeat the opening conversation and scan twice before leaving. Restart and try `select` again. Which action changed the count?
+For a vector, [`Iterator::any`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.any) tells you whether at least one item meets a condition. You write the condition as a closure, such as `|item| condition`.
 
-## Requirements
+**Check:** In a new session, run these commands:
 
-1. Keep the [shell](contract.md#session-and-lines-stage-1) and [preview](contract.md#statements-and-previews-stage-2) behavior. Each process starts empty. Recognize bare lowercase `insert ID NAME` and `select` as well as their previews. Each response line goes to stdout with one LF. Prompt again after errors. Stderr stays empty during a session.
-2. Use this order for statements. Stop at the first failing check. A blank line or dot command still belongs to the shell.
-   1. Check the entire shape, including word count, command spelling and at most one `explain` prefix. Report `error: syntax` for a bad shape.
-   2. For inserts, require ASCII digits and a value from 1 through 4294967295, allowing leading zeros. Otherwise report `error: id`.
-   3. For inserts, require 1 through 16 UTF-8 bytes of alphanumeric characters (`char::is_alphanumeric`) or underscores. Otherwise report `error: name`.
-   4. A preview prints `scan users` or `insert users ID NAME` and stops here. Only a valid bare insert can produce `error: duplicate` for an existing numeric ID.
-3. A successful insert adds exactly one row and prints `ok`. Different IDs may have identical names. There is no fixed row limit for this exercise.
-4. A bare `select` prints `ID NAME` for each row in ascending numeric ID order, then `rows N` with the count. For an empty table, print the single line `rows 0`. Use single ASCII spaces, unpadded decimal numbers and the name exactly as entered.
-5. Only a successful bare insert changes data. Failed commands, previews, scans, `.tables` and blank lines leave **all** rows intact. Leaving the program ends the session. There is no persistence across restarts.
+| Command | Reply |
+| --- | --- |
+| `insert 7 Ada` | `ok` |
+| `explain insert 007 Lin` | `insert users 7 Lin` |
+| `insert 007 Lin` | `error: duplicate` |
+| `select` | `7 Ada` and `rows 1` |
 
-### Predict the next scan
-
-Start a new session with `insert 9 Rae`. For each line below, write down the reply and the rows left in the table. Now type the lines in order. If you disagree with the shell, find the first difference.
-
-```text
-insert 009 bad! extra
-insert +9 bad!
-insert 009 bad!
-explain insert 009 Kit
-insert 009 Kit
-select
-insert 8 Bo
-select
-```
+The last command matters most. The error message can be correct even if the program replaced Ada's name.
 
 <details>
-<summary>Compare the deciding rules and replies</summary>
+<summary>Optional design: Use an ordered map</summary>
 
-| Input | First deciding rule | Reply |
-| --- | --- | --- |
-| `insert 009 bad! extra` | Extra word | `error: syntax` |
-| `insert +9 bad!` | Sign on ID | `error: id` |
-| `insert 009 bad!` | Invalid name before duplicate | `error: name` |
-| `explain insert 009 Kit` | Valid preview, no key lookup | `insert users 9 Kit` |
-| `insert 009 Kit` | Same numeric key | `error: duplicate` |
-| `select` | No write succeeded since setup | `9 Rae` then `rows 1` |
-| `insert 8 Bo` | Valid, unused key | `ok` |
-| `select` | Both rows survive | `8 Bo`, `9 Rae`, `rows 2` |
-
-</details>
-
-<details>
-<summary>Other boundary inputs in the checks</summary>
-
-- Missing fields (`insert 7`), extra words (`insert 8 Bo extra`, `select extra`, `.exit now`) and uppercase `INSERT 8 Bo` are syntax errors.
-- `insert 0 A` and `insert 4294967296 A` fail the ID rule. The endpoints 1 and 4294967295 work. `insert 8 ééééééééa` and `insert 8 A` followed by NUL and `B` fail the name rule. Eight `é` characters fit.
-- Repeating `insert 7 Ada` is a duplicate even with identical text. A preview of `insert 007 bad!` still fails the name rule. Whitespace includes tabs and U+2003 just as in stage 2.
-- One scan uses IDs 1 through 12 inserted in shuffled order, with names `user_1` through `user_12`. Use `./course test 3 --only --seed 19` to repeat a particular order without updating progress.
+A [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html) stores values by key and keeps the keys in order, so you don't need to sort. Be careful with its `insert` method: if the key exists, it replaces the old value. The [entry API](https://doc.rust-lang.org/std/collections/btree_map/enum.Entry.html) lets you check whether a key is taken before you write.
 
 </details>
 
 ## Test your own code
 
-Give your table a way to report an outcome to its caller. Keeping the printing in the shell lets a test see the same outcome and inspect the table directly.
+Have your table return the result of an insert instead of printing it. A test can then check both the result and the rows.
 
-Write a **sequence test**. Arrange an initial row, attempt a conflicting insert and inspect both the returned error and the next scan. Which assertion would expose a hidden change even if every error string was right?
+Write tests for these cases, and create a new table in each one:
 
-Now try `insert 4 bad!` with ID 4 free. Correct the name and try again. The corrected insert should succeed. Can you also show that `insert ５ Bo` rejects the full-width digit just as its preview does?
-
-A test beside the table can see private helpers. To exercise the public interface instead, put a test file in `tests/` and import the library through `db::`. Build a fresh table for each independent test so test order can't change the result.
+- Insert a row, then insert the same ID with a different name. Check the error and that the original name is still there.
+- Insert `4 bad!`, then `4 Bo`. The first fails and the second succeeds.
+- Scan twice and compare the results.
 
 ## Check your work
 
-From `sqlite-from-scratch/`, read [the guest list](../examples/guest-list.txt) and predict both scans. Then run it as one session.
+The file [guest-list.txt](../examples/guest-list.txt) contains a complete session. Read it and predict the output, then run it:
 
 ```sh
 cargo run --offline --quiet < examples/guest-list.txt
 ```
 
 <details>
-<summary>Compare the guest list output</summary>
+<summary>Compare the output</summary>
 
-Here `␠` marks the final space on stdout. There is no final newline.
+There's a space after the last prompt.
 
 ```text
 db> rows 0
@@ -194,64 +158,90 @@ db> error: duplicate
 db> 2 Zoë
 10 Mina
 rows 2
-db>␠
+db> 
 ```
 
 </details>
 
-Start a fresh session. Expect `db> rows 0\ndb> `. Then run your own tests and the cumulative checks in both build modes.
+Then run your tests and the course checks. Check the release build too, because it handles integer overflow differently:
 
 ```sh
-printf 'select\n.exit\n' | cargo run --offline --quiet
 cargo test --offline
 ./course test 3
 ./course test 3 --release
 ```
 
+<details>
+<summary>Which error comes first?</summary>
+
+Suppose the table contains only `9 Rae`. These lines run in order:
+
+| Line | Reply | Reason |
+| --- | --- | --- |
+| `insert 009 bad! extra` | `error: syntax` | There's an extra word. |
+| `insert +9 bad!` | `error: id` | The ID is checked before the name. |
+| `insert 009 bad!` | `error: name` | The name is checked before duplicates. |
+| `explain insert 009 Kit` | `insert users 9 Kit` | A preview doesn't look at the table. |
+| `insert 009 Kit` | `error: duplicate` | ID 9 exists. |
+| `select` | `9 Rae`, `rows 1` | No insert has succeeded. |
+| `insert 8 Bo` | `ok` | ID 8 is new. |
+| `select` | `8 Bo`, `9 Rae`, `rows 2` | Both rows are stored. |
+
+</details>
+
+<details>
+<summary>Edge cases in the checks</summary>
+
+- **Syntax errors:** `insert 7`, `insert 8 Bo extra`, `select extra`, `.exit now` and `INSERT 8 Bo`.
+- **Invalid IDs:** `insert 0 A` and `insert 4294967296 A`. The IDs 1 and 4294967295 are valid.
+- **Invalid names:** `insert 8 ééééééééa` and `insert 8 A` followed by NUL and `B`.
+- **Duplicates:** Repeating `insert 7 Ada` is a duplicate, even with the same name.
+- **Order:** One check inserts IDs 1 through 12 in random order. To repeat an order, use the `--seed` flag, as in `./course test 3 --only --seed 19`.
+
+</details>
+
 ## Hints
 
 <details>
-<summary>A successful insert is followed by rows 0</summary>
+<summary>An insert succeeds, but select prints rows 0</summary>
 
-Mark the point at which the collection is created. How many times does that happen between startup and your second scan?
-
-</details>
-
-<details>
-<summary>The duplicate error is right but the name changed</summary>
-
-Trace the first operation that can modify the old row. Is the original name still present when you decide to reject the command?
+Find the line that creates your collection. How many times does it run during one session?
 
 </details>
 
 <details>
-<summary>I got error: duplicate for an invalid name</summary>
+<summary>The duplicate error is right, but the name changed</summary>
 
-Try previewing the same bad statement. Both paths need the same validation result before the one that writes is allowed to consult the keys.
+Find the first line that can change the old row. Does it run before or after you check for a duplicate?
+
+</details>
+
+<details>
+<summary>I get error: duplicate for an invalid name</summary>
+
+Try the same statement with `explain`. Do both paths validate the statement before anything looks at the table?
 
 </details>
 
 ## Checkpoint questions
 
-- What part of a row needs to outlive the buffer that held the command?
-- Which line in the guest list demonstrates that explaining an insert doesn't guarantee it can succeed?
-- What information does a second scan give you that the first can't?
+1. Which parts of a row must outlive the input line?
+2. Why can `explain insert 2 Sol` succeed when `insert 2 Sol` fails?
+3. What can a second `select` tell you that the first can't?
 
 <details>
-<summary>Discuss the answers</summary>
+<summary>Compare your answers</summary>
 
-1. Both the numeric ID and the name must survive. The ID is a number you can copy. The name needs storage independent of the reused input buffer.
-2. `explain insert 02 Sol` succeeds even though Zoë has ID 2. The preview can establish that the statement is valid. Only execution checks whether the key is free.
-3. A scan could print the right rows while removing them. A second scan can expose that mistake. Comparing names as well as counts also catches an accidental replacement.
+1. The ID and the name. The ID is a number, so it's copied. The name needs its own `String`.
+2. The preview only checks that the statement is valid. Running the insert also checks whether the ID is taken.
+3. It shows whether the first scan removed or changed any rows.
 
 </details>
 
-## Going further
+## Optional: Compare with SQLite
 
-A duplicate key breaks a rule about what the table may contain. Databases call this a **constraint violation**. SQLite's [default `ABORT` policy](https://sqlite.org/lang_conflict.html) undoes changes from the failing statement while preserving earlier successful statements in the same transaction. Here each insert adds one row, so you can decide whether to allow the change before making it.
+A duplicate key breaks a rule about what the table can contain. Databases call this a [constraint violation](https://sqlite.org/lang_conflict.html).
 
-An [index](https://sqlite.org/queryplanner.html) lets SQLite locate keys without inspecting every row. An ordered index can also help deliver results in a requested order. Our scans always use numeric ID order. In SQLite, use [`ORDER BY`](https://sqlite.org/lang_select.html#the_order_by_clause) when the order matters.
+Your table might look at every row to find an ID. SQLite uses an [index](https://sqlite.org/queryplanner.html) to find a key without reading the whole table. To see the difference, count the comparisons your search makes for a missing ID with four rows, then with eight.
 
-**Optional experiment.** On paper, line up IDs 1 through 4. Predict how many comparisons a search from the beginning needs for ID 1, ID 4 and a missing ID. Trace the comparisons, then repeat with IDs 1 through 8, looking for the first, last and a missing key. Which searches got more expensive? If you used a vector, try counting comparisons in your program and remove the counter afterward.
-
-You've built a working in-memory table and a shell that can explain its own statements. [Pause here for review](review.md).
+[Next: Review](review.md)
