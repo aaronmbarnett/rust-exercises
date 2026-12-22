@@ -23,11 +23,11 @@ cargo course test
 
 The first command checks your version. The practice test in [tests/practice.rs](tests/practice.rs) demonstrates a partial read. The course runner should then report a missing readiness line. That's your starting point. An error about a missing tool or inability to bind a socket means your environment needs attention.
 
-1. Open [Stage 1](stages/01.md). Read the explanation and predict what a client will observe.
-2. Edit [src/main.rs](src/main.rs). Run `cargo check` often. Read the compiler's first diagnostic before chasing later ones. In Stage 1, [write your first unit test](stages/01.md#test-it-your-first-unit-test) as soon as the parser is ready.
+1. Open [Stage 1](stages/01.md). Read what to build, then follow the steps in order. Each step ends with a check.
+2. Edit [src/main.rs](src/main.rs). Run `cargo check` often. Read the compiler's first diagnostic before chasing later ones. In Stage 1, [write your first unit test](stages/01.md#3-write-your-first-unit-test) as soon as the parser is ready.
 3. Try `cargo run -- --port 4221` in one terminal and the guide's client commands in another. Stop the manual server with Ctrl+C when you're done.
-4. Finish the tests from the stage's **Test it** section. Run `cargo test`, then `cargo course test`. If a check fails, compare the escaped request and response with your prediction.
-5. Answer the checkpoint questions before opening the discussion. Try an optional experiment. Keep a working copy before starting the next stage.
+4. Finish the tests from the stage's **Test it** section. Run `cargo test`, then `cargo course test`. If a check fails, compare the escaped request and response with the rules in the guide.
+5. Answer the checkpoint questions before you open the answers. The optional practice and reading are extra. Keep a working copy before starting the next stage.
 
 [Reading Rust documentation](rustdoc.md) walks you through a method signature. The [testing guide](testing.md) explains where tests go, how to run some of them instead of all, and how to try out a guide's Rust examples in a scratch file.
 

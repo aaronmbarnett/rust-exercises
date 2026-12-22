@@ -147,7 +147,7 @@ Each stage's **Test it** section adds one technique to this list:
 
 | Stage | Technique |
 | --- | --- |
-| [1](stages/01.md#test-it-your-first-unit-test) | Your first unit test, and passing inputs in as parameters so code can be tested |
+| [1](stages/01.md#3-write-your-first-unit-test) | Your first unit test, and passing inputs in as parameters so code can be tested |
 | [2](stages/02.md) | Testing I/O without a network: `Read` and `Write` on in-memory types |
 | [3](stages/03.md) | Boundary tests, and looping over every way to split an input |
 | [4](stages/04.md) | Integration tests in `tests/` against the library's public API, and checking error variants |

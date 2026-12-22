@@ -1,6 +1,6 @@
 # How to read the Rust standard library documentation
 
-[Course guide](README.md) · [Stage 1](stages/01.md#step-3-bind-the-listener-and-find-its-address)
+[Course guide](README.md) · [Stage 1](stages/01.md#5-bind-the-listener)
 
 Open [TcpListener](https://doc.rust-lang.org/std/net/struct.TcpListener.html) online or run `rustup doc --std` and search for `TcpListener` in your local copy. The summary at the top tells you what the type does. To answer a specific question, jump to the method that interests you.
 
